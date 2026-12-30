@@ -1,0 +1,59 @@
+# Project coordinator
+
+Turns a project into one ongoing conversation. You send work to the project's chat as it comes up; a coordinator
+starts a thread for each piece, the threads run in parallel, and each reports back to the chat by itself. The overview
+shows what is ready for review, what waits on you and what is still working.
+
+It brings the idea of the new version of Claude's Projects to Pi Roam, on Pi's own projects and sessions.
+
+## Use it
+
+- **New project**: **New coordinated project** below New in the sidebar, or in Cmd+K: a name, a folder and, if you like,
+  a goal. With a goal, the coordinator looks around once and proposes first threads.
+- **An existing project**: its **+ New**, then **Project coordinator**.
+- **The chat**: the project's session named "<project> chat". Send tasks, bug reports, loose thoughts; quick questions
+  are answered in place. Tell it how you want it run ("propose threads first", "at most two at a time").
+- **The overview**: the coordinator's own view, and the **Project** button under the composer of every session of the
+  project. It groups the threads (Ready for review, Waiting on you, Working, Idle, Resolved) and has the project's memory
+  and settings: goal, instructions, how many threads work at once, and Pause.
+- **A thread** is an ordinary session of the project: open it to read everything, steer it or answer it.
+
+## What the agents get
+
+Every session of a project with a coordinator reads its goal, instructions and notes. By what the session is, its main
+agent also has tools in `milo__projects__coordinator`:
+
+| Session | Tools |
+| --- | --- |
+| the project's chat | `start`, `threads`, `read`, `message`, `stop`, `resolve`, `brief`, and the notes' |
+| a thread | `flag` (waits for an answer, or ready for review), and the notes' |
+| any other | the notes': `remember`, `forget`, `recall` |
+
+The server decides again at each call: only the agent of the project's chat runs threads.
+
+## Good to know
+
+- Threads work in the project's folder, at the same time. The coordinator is told not to let two of them change the same
+  files, and may give a thread a folder of its own (a git worktree). That is an instruction, not a lock.
+- A thread is made for the person who made the coordinator, and has the rights of any session they make in the project.
+  The limit on threads working at once is enforced; it starts at 4.
+- Each report wakes the coordinator, so a project uses more of your model budget than one session.
+- Removing the coordinator keeps its chat and threads as ordinary sessions, and deletes the goal, instructions and notes.
+
+## Not here yet
+
+Scheduled tasks, pull request states (a thread links its pull request with `flag`), and usage by thread. Projects can
+message each other through Pi's own Agent to agent tools.
+
+## Develop
+
+```sh
+npm install --ignore-scripts
+npm run format
+npm run check
+npm test
+npm run test:page
+```
+
+`npm run test:page` needs Chrome or Chromium (`CHROMIUM_BIN` names one it doesn't find by itself). The tests run from a
+copy outside the repository; `scripts/staged-test.mjs` says why.

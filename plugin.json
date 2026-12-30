@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "milo.projects",
+	"version": "0.1.0",
+	"title": "Project coordinator",
+	"description": "Turns a project into one ongoing conversation: a coordinator takes the work you send, starts a thread for each piece, and reports what is done and what waits on you.",
+	"icon": "layers",
+	"requires": ["pi.coding", "pi.harness", "pi.sessions"]
+}

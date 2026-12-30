@@ -1,0 +1,132 @@
+/* The overview (overview.tsx), the project's settings and New project. Elanor's tokens only. */
+
+.overview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	max-inline-size: 48rem;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	padding-block-end: calc(
+		var(--semantic-dimension-space-padding-large) +
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.goal {
+	flex: 1;
+	min-inline-size: 12rem;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+}
+
+/* The tab left stays for a frame while the next one is there: without its space, or the next would jump up. */
+.panel[data-ending-style] {
+	display: none;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.heading {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.count {
+	font-variant-numeric: tabular-nums;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.thread {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 12rem;
+	color: inherit;
+	text-decoration: none;
+}
+
+.title {
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+a.thread:hover .title {
+	text-decoration: underline;
+}
+
+.note,
+.text {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.text {
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.link {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-link);
+}
+
+.settings,
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.field {
+	inline-size: 100%;
+}
+
+.save {
+	align-self: flex-start;
+}

@@ -27,11 +27,11 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
-import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { startOf } from "./context-files.ts";
 import { CoordinatorId, messages } from "./contract.ts";
 import { projectsPlugin } from "./plugin.ts";
 import { isLive, say } from "./sending.ts";
@@ -185,18 +185,8 @@ async function nameOf(
  * must be allowed to work themselves (a thread never reaches further than the coordinator that starts it).
  */
 async function machineFor(chat: SessionId, place: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<MachineId> {
-	const start = (await nearestDefaults(place, ctx)).location;
-	const machine =
-		start === null ? await thisDevice(ctx) : start.kind === "folder" ? start.location.machine : start.machine;
+	const { machine } = await startOf(place, ctx);
 	const caller = { kind: "agent", session: chat } as const;
 	checkMachine(machine, caller, await machineAnswer(await ctx.get(Things, {}), chat, machine, caller, ctx));
 	return machine;
-}
-
-/** This device's machine; refused where there is none. */
-async function thisDevice(ctx: Ctx<PiRoamPrincipal>): Promise<MachineId> {
-	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-	if (device === "") throw forbidden("projects: no machine for this thread's folder");
-	// This device's one thing implements the machine interface.
-	return device as MachineId;
 }

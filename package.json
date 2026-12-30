@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-projects",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Turns a project into one ongoing conversation: a coordinator takes the work you send, starts a thread for each piece, and reports what is done and what waits on you.",
 	"keywords": [
 		"pi-roam-plugin"
@@ -26,7 +26,7 @@
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node scripts/staged-test.mjs test/groups.test.ts test/reconcile.test.ts test/project.test.ts",
+		"test": "node scripts/staged-test.mjs test/groups.test.ts test/sections.test.ts test/store.test.ts test/reconcile.test.ts test/project.test.ts",
 		"test:page": "PI_ROAM_BROWSER_TESTS=1 node scripts/staged-test.mjs --test-force-exit test/overview.page.test.ts"
 	},
 	"private": true

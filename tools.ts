@@ -1,5 +1,5 @@
 // The project's tools for its agents, behind code mode in the kind's namespace (`milo__projects__coordinator`), by what
-// the session is to the project: its coordinator runs the threads and may change the goal and instructions, a thread
+// the session is to the project: its coordinator runs the threads and may change the goal, instructions and context files, a thread
 // flags itself, and every session keeps notes. All but `recall` are the main agent's (`scope: "main"`). Each opens the
 // coordinator for its call as the agents; the server decides again who may.
 
@@ -21,6 +21,8 @@ import { ControlAnswer } from "@earendil-works/pi-roam/v1/sessions";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, type HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
+	ContextNote,
+	ContextPath,
 	type CoordinatorId,
 	CoordinatorKind,
 	Goal,
@@ -62,6 +64,8 @@ export function projectTools(coordinator: CoordinatorId, role: ProjectRole): Har
 				stop(coordinator),
 				resolve(coordinator),
 				brief(coordinator),
+				attach(coordinator),
+				detach(coordinator),
 				...notes,
 			];
 		case "thread":
@@ -240,6 +244,49 @@ function brief(coordinator: CoordinatorId) {
 			}, context);
 			return answered(DONE);
 		},
+	});
+}
+
+function attach(coordinator: CoordinatorId) {
+	return defineTool({
+		name: named("attach"),
+		description:
+			"Links a file or folder into the project's context, which every session of it reads of, with a line on what it " +
+			"is for: only when the person asks. It is linked, never copied. A path linked already gets the new `note`.",
+		parameters: obj({
+			path: described(ContextPath, "Its full path on the project's machine; it must be there."),
+			note: opt(described(ContextNote, "One line: what it is and when to read it.")),
+		}),
+		structuredOutputSchema: obj({}),
+		scope: "main",
+		// The same path is linked once.
+		replay: "safe",
+		execute: async (file, _api, context) => {
+			await chord(
+				async (ctx) => (await getThingWith(CoordinatorKind, coordinator, "work", ctx)).addContext(file, ctx),
+				context,
+			);
+			return answered(DONE);
+		},
+	});
+}
+
+function detach(coordinator: CoordinatorId) {
+	return defineTool({
+		name: named("detach"),
+		description:
+			"Takes a file or folder out of the project's context (`path` as your project section names it); the file " +
+			"itself stays. Only when the person asks. Answers `{ dropped }`: false when it wasn't linked.",
+		parameters: obj({ path: ContextPath }),
+		structuredOutputSchema: obj({ dropped: bool() }),
+		scope: "main",
+		execute: async (file, _api, context) =>
+			answered(
+				await chord(
+					async (ctx) => (await getThingWith(CoordinatorKind, coordinator, "work", ctx)).dropContext(file, ctx),
+					context,
+				),
+			),
 	});
 }
 

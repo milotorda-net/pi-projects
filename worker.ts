@@ -1,5 +1,5 @@
 // The plugin on a session's worker: what the project's nearest coordinator gives the session's agents. Every session of
-// the project reads its goal, instructions and notes; the main agent of the chat and of each thread also reads its part
+// the project reads its goal, instructions, context files and notes; the main agent of the chat and of each thread also reads its part
 // in it, and gets the tools of that part. The part is given again when the session's role changes (a thread is recorded
 // before its first message, so it starts as one).
 
@@ -20,7 +20,7 @@ export default defineFacet((_host, self) => {
 			description: DESCRIPTION,
 			tools: projectTools(nearest.thing, role),
 			prompt: [
-				{ key: "project", render: () => projectText(read.brief.value, read.notes.value) },
+				{ key: "project", render: () => projectText(read.brief.value, read.context.value, read.notes.value) },
 				{
 					key: "project_role",
 					// The main agent's alone: a subagent works for it, not for the project.

@@ -7,7 +7,14 @@ import { changeOf, type KnownThread, type SeenSession } from "../reconcile.ts";
 
 // Times on the rows, minted as the store has them.
 const at = (time: number) => time as EpochMs;
-const KNOWN: KnownThread = { title: "Fix", run: "working", resolved: false, reportedAt: NO_TIME, failureTold: false };
+const KNOWN: KnownThread = {
+	title: "Fix",
+	run: "working",
+	resolved: false,
+	reportedAt: NO_TIME,
+	failureTold: false,
+	unannounced: false,
+};
 const SEEN: SeenSession = { name: "Fix", run: "idle", busy: 0, answeredAt: NO_TIME };
 
 describe("changeOf", () => {
@@ -50,6 +57,14 @@ describe("changeOf", () => {
 	it("reports nothing for a resolved thread or one a person stopped", () => {
 		assert.equal(changeOf({ ...KNOWN, run: "idle", resolved: true }, { ...SEEN, answeredAt: at(5) }).report, "none");
 		assert.deepEqual(changeOf(KNOWN, { ...SEEN, run: "stopped" }), { fields: { run: "stopped" }, report: "none" });
+	});
+
+	it("announces a session added by hand as it stands, before any answer of it", () => {
+		const added = { ...KNOWN, run: "idle", unannounced: true } as const;
+		assert.deepEqual(changeOf(added, SEEN), { fields: {}, report: "added" });
+		assert.equal(changeOf(added, { ...SEEN, answeredAt: at(5) }).report, "added");
+		assert.equal(changeOf(added, { ...SEEN, run: "busy", busy: 1 }).report, "added");
+		assert.equal(changeOf({ ...added, resolved: true }, { ...SEEN, answeredAt: at(5) }).report, "none");
 	});
 
 	it("follows a rename", () => {

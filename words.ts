@@ -20,10 +20,25 @@ export function reportText(
 	const body =
 		outcome.kind === "failed"
 			? `Its run failed${outcome.reason === "" ? "" : `: ${escaped(outcome.reason)}`}.`
-			: outcome.text.length <= REPORT_MAX
-				? escaped(outcome.text)
-				: `${escaped(outcome.text.slice(0, REPORT_MAX))}\n[cut: read the rest with the read tool]`;
+			: cut(outcome.text);
 	return `${head}\n${body}\n</thread-report>`;
+}
+
+/** That a person added a session as a thread: how it stands, and its newest answer (`""`: none yet). */
+export function addedText(
+	thread: { readonly session: SessionId; readonly title: string },
+	state: "working" | "idle" | "failed" | "stopped",
+	answer: string,
+): string {
+	const head = `<thread-added thread="${thread.session}" title="${escaped(thread.title)}" state="${state}">`;
+	return `${head}\n${answer === "" ? "It has not answered anything yet." : cut(answer)}\n</thread-added>`;
+}
+
+/** `text` escaped, its end left out past `REPORT_MAX`. */
+function cut(text: string): string {
+	return text.length <= REPORT_MAX
+		? escaped(text)
+		: `${escaped(text.slice(0, REPORT_MAX))}\n[cut: read the rest with the read tool]`;
 }
 
 /** The first message of a project made with a goal: look around, then propose. */

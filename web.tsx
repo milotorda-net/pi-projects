@@ -1,11 +1,12 @@
 // The plugin's web facet: the coordinator's overview, make form and Settings part, the chip under a session's composer,
-// and New coordinated project.
+// the Move dialog's line, and New coordinated project.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
-import { command, LayersIcon, pageHold, Recommended, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { command, LayersIcon, moveOption, pageHold, Recommended, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { movedIsThread } from "./add-thread.ts";
 import { CoordinatorKind, OverviewView } from "./contract.ts";
 import { CoordinatorMake } from "./coordinator-make.tsx";
 import { messages } from "./messages.ts";
@@ -38,6 +39,7 @@ export default defineFacet((_host, self) => {
 		{ slot: "header", part: projectsPlugin.id("new-project"), order: 1, component: NewProjectSection },
 	]);
 	composerPart(self, { slot: "below", part: projectsPlugin.id("project"), component: ProjectPart });
+	moveOption(self, movedIsThread);
 	command(self, NewProjectCommand);
 	pageHold(self, NewProjectHold);
 	self.contribute(Translations, messages.translations);

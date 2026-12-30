@@ -12,12 +12,17 @@ import {
 	forbidden,
 	type PiRoamPrincipal,
 	type SessionId,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { type Brief, CoordinatorKind, type ProjectRole } from "./contract.ts";
+import { addable } from "./adding.ts";
+import { linked, startOf } from "./context-files.ts";
+import { type Brief, CONTEXT_MAX, CoordinatorKind, type ProjectRole } from "./contract.ts";
 import { Coordination, paused, serveCoordination, WHOLE } from "./coordination.ts";
 import { serveFollower } from "./follower.ts";
+import { messages } from "./messages.ts";
 import { answersOf, say, stop } from "./sending.ts";
 import { ProjectsStore, serveStore, shownThread } from "./store.ts";
 
@@ -36,6 +41,8 @@ export default defineFacet((host, self) => {
 			const store = self.get(ProjectsStore, {});
 			const coordination = self.get(Coordination, {});
 			const runtime = self.registry(ServerRuntime);
+			const things = self.get(Things, {});
+			const connections = self.registry(MachineConnections);
 			const project = () => self.liveQuery(store.projects.one, { coordinator }, { first: 1 });
 			const threads = () => self.liveQuery(store.threads.ofProject, { coordinator }, { first: WHOLE });
 			/** Refuses an agent that isn't the chat's; people passed their rung. */
@@ -52,6 +59,9 @@ export default defineFacet((host, self) => {
 				if (thread === null) throw forbidden(`projects: ${session} is no thread of this project`);
 				return thread;
 			};
+			/** Where the project's sessions start, read as the server: an agent doesn't see the project's own things. */
+			const startAt = (place: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) =>
+				runtime.value.host.root((root) => startOf(place, root), ctx);
 			return {
 				brief: () =>
 					self.derive([project()], ([{ rows }]) => {
@@ -65,6 +75,11 @@ export default defineFacet((host, self) => {
 					self.derive([self.liveQuery(store.notes.ofProject, { coordinator }, { first: WHOLE })], ([{ rows }]) => [
 						...rows,
 					]),
+				context: () =>
+					self.derive(
+						[self.liveQuery(store.context.ofProject, { coordinator }, { first: CONTEXT_MAX })],
+						([{ rows }]) => [...rows],
+					),
 				role: () =>
 					self.derive([project(), threads()], ([{ rows: projects }, { rows }]) =>
 						roleOf(caller, projects[0]?.chat, rows),
@@ -98,6 +113,37 @@ export default defineFacet((host, self) => {
 					await asCoordinator(ctx);
 					await threadOf(session, ctx);
 					return store.update({ coordinator, session, resolved }, ctx);
+				},
+				addThread: async ({ session }, ctx) => {
+					const { place, chat } = await asCoordinator(ctx);
+					const title = await addable(runtime, { session, place, chat }, caller, ctx);
+					return store.adopt({ coordinator, session, title }, ctx);
+				},
+				removeThread: async ({ session }, ctx) => {
+					await threadOf(session, ctx);
+					return store.dropThread({ coordinator, session }, ctx);
+				},
+				contextStart: async (_args, ctx) => startAt((await asCoordinator(ctx)).place, ctx),
+				addContext: async ({ path, note }, ctx) => {
+					const { place } = await asCoordinator(ctx);
+					const { machine } = await startAt(place, ctx);
+					// An agent's rights are its own session's.
+					const workspace = caller.kind === "agent" ? caller.session : place;
+					const file = await linked(
+						{ things, keep: connections.value },
+						{ workspace, machine, path },
+						caller,
+						ctx,
+					);
+					if (!(await store.putContext({ coordinator, ...file, note }, ctx)))
+						throw forbidden(`projects: a project links ${CONTEXT_MAX} files and folders at most`, {
+							message: messages.message("refusedContextFull", CONTEXT_MAX),
+						});
+					return null;
+				},
+				dropContext: async ({ path }, ctx) => {
+					await asCoordinator(ctx);
+					return { dropped: await store.dropContext({ coordinator, path }, ctx) };
 				},
 				startThread: async (args, ctx) => {
 					await asCoordinator(ctx);

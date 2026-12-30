@@ -3,7 +3,7 @@
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
 
 /** The overview's tabs. */
-export const TABS = ["threads", "memory", "settings"] as const;
+export const TABS = ["threads", "context", "memory", "settings"] as const;
 
 /** One of the overview's tabs (see `TABS`). */
 export type OverviewTab = (typeof TABS)[number];

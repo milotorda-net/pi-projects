@@ -26,9 +26,9 @@ import { type CoordinatorId, READ_ENTRIES } from "./contract.ts";
 import { WHOLE } from "./coordination.ts";
 import { projectsPlugin } from "./plugin.ts";
 import { changeOf, type SeenSession } from "./reconcile.ts";
-import { answersOf, isLive, type Runtime, say } from "./sending.ts";
+import { answersOf, isLive, placeOf, type Runtime, say } from "./sending.ts";
 import { ProjectsStore } from "./store.ts";
-import { reportText } from "./words.ts";
+import { addedText, reportText } from "./words.ts";
 
 /** How long until a place that couldn't be watched, or a report that couldn't be delivered, is tried again. */
 const RETRY_MS = 30_000;
@@ -136,7 +136,7 @@ async function watchPlace(
 					const { run, busy, answeredAt } = presence.summary as SessionSummary;
 					seen.set(workspace, { name, run, busy, answeredAt });
 				}
-				if (await lookAt(tools, coordinator, seen, root)) continue;
+				if (await lookAt(tools, { coordinator, place }, seen, root)) continue;
 				// Something is still to be delivered: again after a while, or at the next change.
 				await nudge.taken(root, RETRY_MS);
 				nudge.give();
@@ -150,7 +150,7 @@ async function watchPlace(
 /** Compares every thread with its session's row in `seen` and carries out what changed; whether all of it went through. */
 async function lookAt(
 	tools: Tools,
-	coordinator: CoordinatorId,
+	{ coordinator, place }: { readonly coordinator: CoordinatorId; readonly place: WorkspaceId },
 	seen: ReadonlyMap<string, SeenSession>,
 	context: Context,
 ): Promise<boolean> {
@@ -167,9 +167,13 @@ async function lookAt(
 		const { session } = thread;
 		const now = seen.get(session);
 		if (now === undefined) {
-			// Archived by hand: out of the way until it is restored and works again.
-			if (!thread.resolved && (await isArchived(things, session, context)))
-				await store.update({ coordinator, session, resolved: true }, context);
+			if (await isArchived(things, session, context)) {
+				// Archived by hand: out of the way until it is restored and works again.
+				if (!thread.resolved) await store.update({ coordinator, session, resolved: true }, context);
+			} else if (await hasLeft(tools, session, place, context)) {
+				// Moved elsewhere: this project's agents reach it no longer.
+				await store.dropThread({ coordinator, session }, context);
+			}
 			continue;
 		}
 		const { fields, report } = changeOf(thread, now);
@@ -178,7 +182,16 @@ async function lookAt(
 		try {
 			await deliver(
 				tools,
-				{ coordinator, chat, session, title: now.name, since: thread.reportedAt, now, report },
+				{
+					coordinator,
+					chat,
+					session,
+					title: now.name,
+					startedAt: thread.startedAt,
+					since: thread.reportedAt,
+					now,
+					report,
+				},
 				context,
 			);
 		} catch (error) {
@@ -196,15 +209,16 @@ type Delivery = {
 	readonly chat: SessionId;
 	readonly session: SessionId;
 	readonly title: string;
+	readonly startedAt: number;
 	readonly since: number;
 	readonly now: SeenSession;
-	readonly report: "answer" | "failure";
+	readonly report: "added" | "answer" | "failure";
 };
 
 /** Brings a report to the chat and records it: placed once, however often this runs (its request id). */
 async function deliver(
 	{ store, runtime }: Tools,
-	{ coordinator, chat, session, title, since, now, report }: Delivery,
+	{ coordinator, chat, session, title, startedAt, since, now, report }: Delivery,
 	context: Context,
 ): Promise<void> {
 	const thread = { session, title };
@@ -217,6 +231,23 @@ async function deliver(
 		return;
 	}
 	const { answers } = await answersOf(runtime, session, READ_ENTRIES, context);
+	if (report === "added") {
+		const newest = answers.findLast(({ at }) => at <= now.answeredAt)?.text ?? "";
+		const state = now.run === "busy" || now.busy > 0 ? "working" : now.run;
+		const requestId = `added:${session}:${startedAt}`;
+		await say(runtime, { to: chat, from, text: addedText(thread, state, newest), requestId }, context);
+		await store.update(
+			{
+				coordinator,
+				session,
+				unannounced: false,
+				reportedAt: now.answeredAt,
+				failureTold: state === "failed",
+			},
+			context,
+		);
+		return;
+	}
 	const fresh = answers.filter(({ at }) => at > since && at <= now.answeredAt);
 	// Its answer further back than was read (much went on after it): the newest there is.
 	const said = (fresh.length > 0 ? fresh : answers.slice(-1)).map(({ text }) => text).join("\n\n");
@@ -228,6 +259,17 @@ async function deliver(
 /** Whether session `session` is archived (one removed for good is not: its rows go by themselves). */
 async function isArchived(things: Reference<typeof Things>, session: SessionId, context: Context): Promise<boolean> {
 	return (await things.archivedOf({ workspaces: [session] }, context))[0]?.archived === true;
+}
+
+/** Whether session `session`, not among place `place`'s children as last seen, is in another place now. */
+async function hasLeft({ runtime }: Tools, session: SessionId, place: WorkspaceId, context: Context): Promise<boolean> {
+	try {
+		return (await placeOf(runtime, session, context)) !== place;
+	} catch (error) {
+		// Gone, or going: its rows go by themselves.
+		if (context.abortSignal?.aborted === true) throw error;
+		return false;
+	}
 }
 
 /** Whether place `place` is there and not archived. */

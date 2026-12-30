@@ -130,3 +130,11 @@ a.thread:hover .title {
 .save {
 	align-self: flex-start;
 }
+
+.actions,
+.noteForm {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}

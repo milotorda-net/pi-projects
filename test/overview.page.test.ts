@@ -1,12 +1,18 @@
 // The page on a real server: New coordinated project's form, the overview with its groups, a setting saved, and the way
 // to the chat with the Project button under its composer. Needs Chrome or Chromium. Screenshots go to `PI_ROAM_SHOTS`.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type SessionId, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	sessionOf,
+	uuidv7,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -100,6 +106,15 @@ async function seed(): Promise<{ project: WorkspaceId; coordinator: CoordinatorI
 	}, context);
 }
 
+/** Makes a session named `name` in `place`. */
+const sessionIn = (place: WorkspaceId, name: string): Promise<SessionId> =>
+	page.server.host.root(async (ctx) => {
+		const by = { kind: "person", person: page.as.person } as const;
+		const make = { workspace: place, name, input: {}, by };
+		const made = await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, make, ctx);
+		return sessionOf(made.workspace);
+	}, context);
+
 const shot = (name: string) => page.browser.screenshot(join(SHOTS, `projects-${name}.png`));
 
 it("shows the project at a glance, saves its goal and leads to the chat", { skip: BROWSER_SKIP }, async () => {
@@ -118,9 +133,9 @@ it("shows the project at a glance, saves its goal and leads to the chat", { skip
 	// Anew: a press measured while the layout still changes from the phone's lands beside its target.
 	await browser.size(DESKTOP);
 	await page.open(overview);
-	await browser.settled("[role=tab]:nth-of-type(3)");
+	await browser.settled("[role=tab]:nth-of-type(4)");
 
-	await browser.click("[role=tab]:nth-of-type(3)");
+	await browser.click("[role=tab]:nth-of-type(4)");
 	await browser.wait(`document.querySelector("[data-projects-field=goal] textarea") !== null`);
 	await browser.wait(`location.pathname.endsWith("/settings")`);
 	await browser.type("[data-projects-field=goal] textarea", " and keep it there");
@@ -141,6 +156,101 @@ it("shows the project at a glance, saves its goal and leads to the chat", { skip
 	await browser.wait(`document.querySelector("[data-projects-overview]") !== null`);
 	await shot("chat-beside-desktop");
 });
+
+it(
+	"adds a session of the project as a thread, and links a file with what it is for",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const { project, coordinator } = await seed();
+		await writeFile(join(folder, "brand.md"), "Warm and short.");
+		const session = await sessionIn(project, "Old draft");
+		const { browser } = page;
+		const overview = { kind: "thing", workspace: project, thing: coordinator } as const;
+		await page.open(targetPath([pi, project], overview));
+		const other = `[data-projects-other="${session}"]`;
+		await browser.wait(`document.querySelector(${JSON.stringify(other)}) !== null`);
+		await shot("others-desktop");
+		// A session's workspace is the session.
+		const own = session as unknown as WorkspaceId;
+		await page.open(targetPath([pi, project, own], { kind: "workspace", workspace: own }));
+		await browser.wait(`document.querySelector("[data-projects-add-thread]") !== null`);
+		await browser.settled("[data-projects-chip]");
+		await shot("session-desktop");
+		await page.open(targetPath([pi, project], overview));
+		await browser.click(`${other} button`);
+		await browser.wait(`document.querySelector('[data-projects-thread="${session}"]') !== null`);
+		await browser.wait(`document.querySelector("[data-projects-others]") === null`);
+
+		await browser.click("[role=tab]:nth-of-type(2)");
+		await browser.click("[data-projects-add=file]");
+		await browser.wait(
+			`document.querySelector("[data-files-picker=file] [role=listbox], [data-files-picker=file] li, [data-files-picker=file] button") !== null`,
+		);
+		await browser.settled("[data-files-picker=file]");
+		await shot("context-picker");
+		const row = `[...document.querySelectorAll("[data-files-picker=file] *")].find((e) => e.children.length === 0 && e.textContent === "brand.md")`;
+		await browser.wait(`${row} !== undefined`);
+		await browser.call("Runtime.evaluate", { expression: `${row}.click()` });
+		const file = `[data-projects-file=${JSON.stringify(join(await realpath(folder), "brand.md"))}]`;
+		await browser.wait(`document.querySelector(${JSON.stringify(file)}) !== null`);
+		await browser.type(`${file} input`, "Tone of voice");
+		await browser.enter();
+		await browser.wait(`document.querySelector(${JSON.stringify(`${file} form button`)}) === null`);
+		await shot("context-desktop");
+		const linked = await page.server.host.root(
+			async (ctx) =>
+				(await (await ctx.get(ProjectsStore, {})).context.ofProject.page({ coordinator }, 10, ctx)).items,
+			context,
+		);
+		assert.deepEqual(
+			linked.map(({ kind, note }) => ({ kind, note })),
+			[{ kind: "file", note: "Tone of voice" }],
+		);
+		// Gone from the folder: said at the next look, the link kept.
+		await rm(join(folder, "brand.md"));
+		await page.open(targetPath([pi, project], overview));
+		await browser.click("[role=tab]:nth-of-type(2)");
+		await browser.wait(`document.querySelector(${JSON.stringify(file)})?.textContent.includes("Can't be found now")`);
+		await shot("context-missing");
+	},
+);
+
+it(
+	"offers to make a session a thread as Pi's Move dialog moves it into the project",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const { project, coordinator } = await seed();
+		const session = await sessionIn(pi, "Loose ends");
+		const { browser } = page;
+		await page.open(targetPath([pi], { kind: "workspace", workspace: session as unknown as WorkspaceId }));
+		const link = `[...document.querySelectorAll("a")].find((e) => e.textContent.includes("Loose ends"))`;
+		await browser.wait(`${link} !== undefined`);
+		await browser.call("Runtime.evaluate", {
+			expression: `${link}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 90, clientY: 190 }))`,
+		});
+		const item = `[...document.querySelectorAll("[role=menuitem]")].find((e) => /^Move/.test(e.textContent))`;
+		await browser.wait(`${item} !== undefined`);
+		await browser.call("Runtime.evaluate", { expression: `${item}.click()` });
+		await browser.wait(`document.querySelector("[data-things-move]") !== null`);
+		await browser.click(`[data-things-move-into="${project}"]`);
+		await browser.click(`[data-things-move-here="${project}"]`);
+		await browser.wait(`document.querySelector("[data-things-move-option=moveAddsThread]") !== null`);
+		await browser.settled("[data-things-move]");
+		await shot("move-desktop");
+		await browser.click("[data-things-move-confirm]");
+		await browser.wait(`document.querySelector("[data-things-move]") === null`);
+		const isThread = async () =>
+			page.server.host.root(
+				async (ctx) => (await (await ctx.get(ProjectsStore, {})).thread({ coordinator, session }, ctx)) !== null,
+				context,
+			);
+		// Its add runs after the move, before this page goes.
+		while (!(await isThread())) await browser.settled("body");
+		await page.open(targetPath([pi, project], { kind: "thing", workspace: project, thing: coordinator }));
+		const thread = `[data-projects-thread="${session}"]`;
+		await browser.wait(`document.querySelector(${JSON.stringify(thread)})?.textContent.includes("Loose ends")`);
+	},
+);
 
 it("offers New coordinated project below New", { skip: BROWSER_SKIP }, async () => {
 	const { browser } = page;

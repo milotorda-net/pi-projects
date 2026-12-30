@@ -2,7 +2,7 @@
 // follower (`follower.ts`) reads both and carries it out.
 //
 // A session's row says how its run stands and when its newest final answer was written. An answer newer than the last
-// one reported is a report; so is a failure, once. A thread that starts working again after a pause has been answered:
+// one reported is a report; so is a failure, once. A session added by hand is announced first, as it stands. A thread that starts working again after a pause has been answered:
 // what it waited for is cleared, and a resolved one is open again.
 
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
@@ -15,6 +15,7 @@ export type KnownThread = {
 	readonly resolved: boolean;
 	readonly reportedAt: EpochMs;
 	readonly failureTold: boolean;
+	readonly unannounced: boolean;
 };
 
 /** What a session's row says now. */
@@ -36,7 +37,7 @@ export type Change = {
 		resolved?: boolean;
 		failureTold?: boolean;
 	};
-	readonly report: "none" | "answer" | "failure";
+	readonly report: "none" | "added" | "answer" | "failure";
 };
 
 /** What changed about thread `known` now that its session looks like `seen`. */
@@ -55,14 +56,17 @@ export function changeOf(known: KnownThread, seen: SeenSession): Change {
 			resolved = false;
 		}
 	}
-	const report =
-		resolved || run === "working"
-			? "none"
-			: seen.answeredAt > known.reportedAt
-				? "answer"
-				: run === "failed" && !failureTold
-					? "failure"
-					: "none";
+	const report = resolved
+		? "none"
+		: known.unannounced
+			? "added"
+			: run === "working"
+				? "none"
+				: seen.answeredAt > known.reportedAt
+					? "answer"
+					: run === "failed" && !failureTold
+						? "failure"
+						: "none";
 	return { fields, report };
 }
 

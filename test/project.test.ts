@@ -1,7 +1,7 @@
 // The whole loop on a real server with a scripted model: a project's coordinator gets a chat, its agent starts a thread
 // from a script, the thread's answer comes back to the chat by itself, and only the chat's agent may run threads.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -29,6 +29,7 @@ import {
 	ids,
 	owner as machineOwner,
 	type PagePerson,
+	person,
 	TEST_MODEL_PROVIDER,
 	type TestServer,
 	testModelProvider,
@@ -181,15 +182,27 @@ it("starts nothing while paused, and says so", async () => {
 	await asOwner(async (ctx) => assert.deepEqual((await edited(coordinator, ctx)).threads.value, []));
 });
 
+/** Makes a session in `place` as the owner. */
+const makeSession = (place: WorkspaceId, name: string): Promise<SessionId> =>
+	asOwner(async (ctx) => {
+		const held = await ctx.get(Workspace, { workspace: place });
+		await until(held.state, () => held.makeWorkspace !== undefined, within("Make in the place", ctx));
+		const made = await held.makeWorkspace!({ kind: SessionWorkspace.name, name, input: {} }, ctx);
+		return sessionOf(made.workspace);
+	});
+
+/** Moves `session` from `from` to `to` as the owner. */
+const moveSession = (session: SessionId, from: WorkspaceId, to: WorkspaceId): Promise<void> =>
+	asOwner(async (ctx) => {
+		const held = await ctx.get(Workspace, { workspace: from });
+		await until(held.state, () => held.moveWorkspace !== undefined, within("Move in the place", ctx));
+		await held.moveWorkspace!({ workspace: session, to }, ctx);
+	});
+
 it("lets only the chat's agent run threads", async () => {
 	await setUp(["Nothing to do."]);
 	const { coordinator, chat } = await coordinate({});
-	const other = await asOwner(async (ctx) => {
-		const place = await ctx.get(Workspace, { workspace: project });
-		await until(place.state, () => place.makeWorkspace !== undefined, within("Make in the project", ctx));
-		const made = await place.makeWorkspace!({ kind: SessionWorkspace.name, name: "Other", input: {} }, ctx);
-		return sessionOf(made.workspace);
-	});
+	const other = await makeSession(project, "Other");
 	/** Starts a thread as the agents of `session`, over the way their tools take. */
 	const startAs = (session: SessionId) =>
 		t.host.root(
@@ -259,4 +272,86 @@ it("gives the project a new chat once the old one is archived", async () => {
 		return (await (await edited(coordinator, ctx)).openChat({}, ctx)).session;
 	});
 	assert.notEqual(next, chat);
+});
+
+it("takes a session moved into the project as a thread, tells the chat once, and lets it go when it moves away", async () => {
+	await setUp(["The draft is done."]);
+	const { coordinator, chat } = await coordinate({});
+	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+	const session = await makeSession(project, "Old draft");
+	await write(session, "Write the draft.");
+	assert.doesNotMatch(await says(session, "The draft is done."), /You are a thread of this project/);
+	await moveSession(session, project, pi);
+	const add = (added: SessionId) =>
+		asOwner(async (ctx) => (await edited(coordinator, ctx)).addThread({ session: added }, ctx));
+	await assert.rejects(add(session), /no session of this project/);
+	await assert.rejects(add(chat), /the project's chat/);
+	await moveSession(session, pi, project);
+	await add(session);
+	await add(session);
+	const heard = await says(chat, "</thread-added>");
+	assert.match(heard, /title=\\"Old draft\\"/);
+	assert.match(heard, /The draft is done\./);
+	// What it answers from now on is a report, and what it said before is none.
+	await write(session, "Polish it.");
+	const reported = await says(chat, REPORT_END);
+	assert.equal(reportsIn(reported), 1);
+	// It ran before as an ordinary session: from this run on it reads a thread's part.
+	await says(session, "You are a thread of this project");
+	assert.equal(reported.split("</thread-added>").length - 1, 1);
+	await asOwner(async (ctx) => {
+		const { threads } = await edited(coordinator, ctx);
+		assert.deepEqual(
+			threads.value.map(({ title }) => title),
+			["Old draft"],
+		);
+	});
+	await moveSession(session, project, pi);
+	await asOwner(async (ctx) => {
+		const { threads } = await edited(coordinator, ctx);
+		await until(threads, (rows) => rows.length === 0, within("the thread gone", ctx));
+	});
+});
+
+it("adds no session the person may not write to", async () => {
+	await setUp(["Hello."]);
+	const { coordinator } = await coordinate({});
+	const session = await makeSession(project, "Mine alone");
+	await asOwner(async (ctx) => {
+		const held = await ctx.get(Workspace, { workspace: session });
+		await until(held.state, () => held.setPrivate !== undefined, within("Share in the session", ctx));
+		await held.setPrivate!({ private: true }, ctx);
+	});
+	const eva = await person(t, { name: "Eva", in: [project] }, context);
+	const adding = (await t.client(eva, context)).root(
+		async (ctx) => (await edited(coordinator, ctx)).addThread({ session }, ctx),
+		context,
+	);
+	await assert.rejects(adding, /may not write to/);
+});
+
+it("links files and folders into the project, for the person and for the chat's agent", async () => {
+	const file = join(await realpath(folder), "brand.md");
+	const code = `await tools.milo__projects__coordinator__attach({ path: ${JSON.stringify(file)}, note: "Tone of voice" });`;
+	await setUp([callAnswer("codemode", { code }), "Linked."]);
+	await writeFile(file, "Warm and short.");
+	const { coordinator, chat } = await coordinate({});
+	await asOwner(async (ctx) => {
+		const project = await edited(coordinator, ctx);
+		assert.equal((await project.contextStart({}, ctx)).folder, await realpath(folder));
+		await assert.rejects(project.addContext({ path: join(folder, "none.md") }, ctx), /nothing is at/);
+		await project.addContext({ path: folder }, ctx);
+	});
+	await write(chat, "Every thread should know brand.md.");
+	await says(chat, "Linked.");
+	await asOwner(async (ctx) => {
+		const project = await edited(coordinator, ctx);
+		const linked = () => project.context.value.map(({ path, kind, note }) => ({ path, kind, note }));
+		assert.deepEqual(linked(), [
+			{ path: await realpath(folder), kind: "folder", note: "" },
+			{ path: file, kind: "file", note: "Tone of voice" },
+		]);
+		assert.deepEqual(await project.dropContext({ path: file }, ctx), { dropped: true });
+		await until(project.context, (rows) => rows.length === 1, within("the file taken out", ctx));
+	});
 });

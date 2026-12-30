@@ -14,18 +14,25 @@ It brings the idea of the new version of Claude's Projects to Pi Roam, on Pi's o
 - **The chat**: the project's session named "<project> chat". Send tasks, bug reports, loose thoughts; quick questions
   are answered in place. Tell it how you want it run ("propose threads first", "at most two at a time").
 - **The overview**: the coordinator's own view, and the **Project** button under the composer of every session of the
-  project. It groups the threads (Ready for review, Waiting on you, Working, Idle, Resolved) and has the project's memory
-  and settings: goal, instructions, how many threads work at once, and Pause.
+  project. It groups the threads (Ready for review, Waiting on you, Working, Idle, Resolved) and has the project's
+  context files, memory and settings: goal, instructions, how many threads work at once, and Pause.
 - **A thread** is an ordinary session of the project: open it to read everything, steer it or answer it.
+- **A session you have already**: move it into the project with Pi's own **Move to…** and leave **Add as a thread of the
+  project** on. One that is in the project already has **Add as thread** under its composer and on the overview. The
+  coordinator reads its newest answer, and from then on each new one. To undo it: **Resolve**, then **Remove**; the
+  session stays.
+- **Context files**: on the overview's **Context** tab, **Add file** or **Add folder**, and a line on what it is for. Every
+  session of the project reads the list and opens what its task needs. They are links: nothing is copied, a change to a
+  file counts at once, and one that was moved or deleted is marked.
 
 ## What the agents get
 
-Every session of a project with a coordinator reads its goal, instructions and notes. By what the session is, its main
+Every session of a project with a coordinator reads its goal, instructions, list of context files, and notes. By what the session is, its main
 agent also has tools in `milo__projects__coordinator`:
 
 | Session | Tools |
 | --- | --- |
-| the project's chat | `start`, `threads`, `read`, `message`, `stop`, `resolve`, `brief`, and the notes' |
+| the project's chat | `start`, `threads`, `read`, `message`, `stop`, `resolve`, `brief`, `attach`, `detach`, and the notes' |
 | a thread | `flag` (waits for an answer, or ready for review), and the notes' |
 | any other | the notes': `remember`, `forget`, `recall` |
 
@@ -37,8 +44,12 @@ The server decides again at each call: only the agent of the project's chat runs
   files, and may give a thread a folder of its own (a git worktree). That is an instruction, not a lock.
 - A thread is made for the person who made the coordinator, and has the rights of any session they make in the project.
   The limit on threads working at once is enforced; it starts at 4.
+- A session is added only by who may write to it: the coordinator reads its answers from then on. A thread moved out of
+  the project leaves its list.
+- Context files are paths on the project's machine (50 at most); a thread on another machine can't open them.
 - Each report wakes the coordinator, so a project uses more of your model budget than one session.
-- Removing the coordinator keeps its chat and threads as ordinary sessions, and deletes the goal, instructions and notes.
+- Removing the coordinator keeps its chat and threads as ordinary sessions, and deletes the goal, instructions, notes and
+  the list of context files (never the files).
 
 ## Not here yet
 

@@ -1,7 +1,14 @@
 // Acting on the project's sessions as the server, through the sessions plugin's `SessionControl`, which takes the server
 // alone: the kind's methods and the follower decided whom it acts for.
 
-import type { Context, Reference, SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type Reference,
+	type SessionId,
+	until,
+	Workspace,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type ControlAnswer, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { projectsPlugin } from "./plugin.ts";
@@ -47,6 +54,14 @@ export function stop(runtime: Runtime, session: SessionId, context: Context): Pr
 		async (root) => (await root.get(SessionControl, { session })).stop({}, root),
 		context,
 	);
+}
+
+/** The place session `session` is right below now. */
+export function placeOf(runtime: Runtime, session: SessionId, context: Context): Promise<WorkspaceId | null> {
+	return runtime.value.host.root(async (root) => {
+		const held = await root.get(Workspace, { workspace: session });
+		return (await until(held.info, () => true, root)).parent;
+	}, context);
 }
 
 /** Whether session `session` is there and not archived. */

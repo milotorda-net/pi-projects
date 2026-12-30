@@ -24,6 +24,7 @@ import {
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ControlAnswer } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import { projectsPlugin } from "./plugin.ts";
@@ -35,6 +36,11 @@ export { messages } from "./messages.ts";
 export const GOAL_MAX = 2_000;
 export const INSTRUCTIONS_MAX = 16_000;
 export const NOTE_MAX = 4_000;
+
+/** How many context files a project has at most, and how long a path and its note may be: all go into prompts. */
+export const CONTEXT_MAX = 50;
+export const CONTEXT_PATH_MAX = 1_000;
+export const CONTEXT_NOTE_MAX = 300;
 
 /** How many threads may work at once: what a new project starts with, and the most a person may set. */
 export const PARALLEL_START = 4;
@@ -97,6 +103,25 @@ export const Note = obj({ name: str(), text: str(), updatedAt: EpochMs });
 /** One note (see `Note`). */
 export type Note = Static<typeof Note>;
 
+/** What a context file is. */
+export const ContextKind = oneOf("file", "folder");
+
+/** One file or folder of the project's context: linked where it is, never copied. */
+export const ContextFile = obj({
+	path: str(),
+	machine: MachineId,
+	kind: ContextKind,
+	note: str(),
+	addedAt: EpochMs,
+});
+
+/** One file or folder of the project's context (see `ContextFile`). */
+export type ContextFile = Static<typeof ContextFile>;
+
+/** A context file's path as a caller names it, and what it is for. */
+export const ContextPath = str({ min: 1, max: CONTEXT_PATH_MAX, pattern: "^[^\\x00-\\x1f\\x7f]+$" });
+export const ContextNote = str({ max: CONTEXT_NOTE_MAX });
+
 /** What the calling session is to the project: its coordinator, one of its threads, or another session in it. */
 export const ProjectRole = oneOf("coordinator", "thread", "member");
 
@@ -122,8 +147,8 @@ export const OverviewView = projectsPlugin.view("overview");
 
 const InThread = { session: SessionId };
 
-/** The project coordinator (see the file's head). */
-export const CoordinatorKind = projectsPlugin.thing("coordinator", {
+/** Version 1: without the context files, and with no way to add a session that is there already. */
+const CoordinatorKindV1 = projectsPlugin.thing("coordinator", {
 	version: 1,
 	// People's only: the threads are made for the person who made it.
 	make: { atLeast: editor, for: "people" },
@@ -197,6 +222,53 @@ export const CoordinatorKind = projectsPlugin.thing("coordinator", {
 	},
 	input: CoordinatorInput,
 });
+
+/** What version 1's `edit` and `work` give, kept as they were. */
+const EDIT = [
+	"read",
+	"openChat",
+	"setGoal",
+	"setInstructions",
+	"setParallel",
+	"setPaused",
+	"remember",
+	"forget",
+	"resolveThread",
+	"stopThread",
+] as const;
+const WORK = [
+	"read",
+	"setGoal",
+	"setInstructions",
+	"remember",
+	"forget",
+	"resolveThread",
+	"startThread",
+	"messageThread",
+	"stopThread",
+	"readThread",
+	"flagThread",
+] as const;
+
+/** The project coordinator (see the file's head). */
+export const CoordinatorKind = CoordinatorKindV1.evolve((e) =>
+	e
+		.addState("context", arr(ContextFile))
+		/** Makes a session already in the project one of its threads: for who may write to it. */
+		.addMethod("addThread", obj(InThread), nul())
+		/** Takes a thread off the project's list; its session stays as it is. */
+		.addMethod("removeThread", obj(InThread), nul())
+		/** Where the project's sessions work: what a file picker opens at. */
+		.addMethod("contextStart", obj({}), obj({ machine: MachineId, folder: opt(str()) }))
+		/** Links a file or folder of the project's machine; a `note` left out keeps the one there. */
+		.addMethod("addContext", obj({ path: ContextPath, note: opt(ContextNote) }), nul())
+		.addMethod("dropContext", obj({ path: ContextPath }), obj({ dropped: bool() }))
+		.changeTick("read", { gives: ["brief", "threads", "notes", "role", "context"] })
+		.changeTick("edit", {
+			gives: [...EDIT, "addThread", "removeThread", "contextStart", "addContext", "dropContext"],
+		})
+		.changeTick("work", { gives: [...WORK, "addContext", "dropContext"] }),
+);
 
 /** A project coordinator's id. */
 export type CoordinatorId = IdOf<typeof CoordinatorKind>;

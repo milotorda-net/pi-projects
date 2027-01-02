@@ -16,7 +16,7 @@ import {
 	type SideTabNameProps,
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { messages } from "./messages.ts";
 import { projectsPlugin } from "./plugin.ts";
 import styles from "./projects.module.css";
@@ -51,11 +51,49 @@ export function ThreadPaneView({ session, route }: SidePartProps<SessionId>) {
 	return (
 		<AreaAround.Provider value={side}>
 			<div className={styles.threadPane} data-projects-thread-pane={thread}>
-				<div className={styles.threadFill}>
-					<SessionFrame session={thread} />
+				<ThreadName session={thread} />
+				<div className={styles.threadBody}>
+					<div className={styles.threadFill}>
+						<SessionFrame session={thread} />
+					</div>
 				</div>
 			</div>
 		</AreaAround.Provider>
+	);
+}
+
+/**
+ * The thread's whole name, in a line above its session while the pane is too narrow for it. The session's own header
+ * names it too, but on one line, cut short, and the tab cuts it sooner; a name sure to fit the header isn't said twice.
+ * Whether it fits is measured here, on a hidden copy in the header's type: the header is Pi Roam's own.
+ */
+function ThreadName({ session }: { readonly session: SessionId }) {
+	const name = useThreadName(session);
+	const line = useRef<HTMLDivElement>(null);
+	const copy = useRef<HTMLSpanElement>(null);
+	const [cut, setCut] = useState(false);
+	useLayoutEffect(() => {
+		const [room, needed] = [line.current, copy.current];
+		if (room === null || needed === null) return;
+		const look = () => setCut(needed.offsetWidth > room.clientWidth);
+		// The copy's size changes with the name and its font, the line's with the pane.
+		const resized = new ResizeObserver(look);
+		resized.observe(room);
+		resized.observe(needed);
+		look();
+		return () => resized.disconnect();
+	}, []);
+	return (
+		<div className={styles.threadName} ref={line}>
+			<span aria-hidden="true" className={styles.threadNameCopy} ref={copy}>
+				{name}
+			</span>
+			{cut ? (
+				<div className={styles.threadNameLine} data-projects-thread-name="">
+					{name}
+				</div>
+			) : null}
+		</div>
 	);
 }
 
@@ -77,13 +115,18 @@ function ThreadLink({ session }: { readonly session: SessionId }) {
 	);
 }
 
-/** What the tab's name reads of the thread's session. */
+/** What a thread's name reads of its session. */
 const INFO = ["info"] as const;
+
+/** The name of a thread's session, as it is now; `undefined` until it is read. */
+function useThreadName(session: SessionId): string | undefined {
+	const hold = useWorkspace(session, INFO);
+	return hold.kind === "ready" ? hold.held.data.info?.name : undefined;
+}
 
 /** The tab's name: its session's, as it is now. */
 export function ThreadTabName({ value, onName }: SideTabNameProps<SessionId>) {
-	const hold = useWorkspace(value, INFO);
-	const name = hold.kind === "ready" ? hold.held.data.info?.name : undefined;
+	const name = useThreadName(value);
 	useEffect(() => onName(name), [name, onName]);
 	return null;
 }

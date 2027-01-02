@@ -82,7 +82,11 @@ function start(coordinator: CoordinatorId) {
 			"Starts a thread: a new session of the project that does `task` and reports back here by itself. " +
 			"Answers `{ thread }` at once. Refused while as many threads work as the project allows.",
 		parameters: obj({
-			title: described(ThreadTitle, "A few words naming the work, as lists show it."),
+			title: described(
+				ThreadTitle,
+				"A few words naming the work, for its tab and lists. A tab shows about 25 characters: stay within them, " +
+					"the words that tell it from the other threads first (`Checkout: slow query`, not `Look into why ...`).",
+			),
 			task: described(ThreadMessage, "The whole task: the thread reads nothing of this chat."),
 			folder: opt(
 				described(TypedPath, "The full path it works in, when not the project's folder (a git worktree)."),

@@ -30,6 +30,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	targetPath,
 	testModelProvider,
+	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type CoordinatorId,
@@ -213,6 +214,66 @@ it("opens threads beside the project's chat, which stays", { skip: BROWSER_SKIP 
 	await browser.wait(`document.querySelector("[data-projects-thread-pane]") !== null`);
 	await page.open(targetPath([pi, project, own], { kind: "workspace", workspace: own }));
 	await browser.wait(`document.querySelector("[data-projects-thread-pane]") !== null`);
+});
+
+it("shows a thread's whole name above its session while its tab cuts it", { skip: BROWSER_SKIP }, async () => {
+	const { project, chat } = await seed();
+	const { browser } = page;
+	const things = await thingsStore(page.server.host, context);
+	const rename = (session: string, name: string) =>
+		things.renameWorkspace({ workspace: session as unknown as WorkspaceId, name }, context);
+	// A session's workspace is the session.
+	const own = chat as unknown as WorkspaceId;
+	await page.open(targetPath([pi, project, own], { kind: "workspace", workspace: own }));
+	await browser.wait(`document.querySelector("[data-projects-chip]") !== null`);
+	await browser.settled("[data-projects-chip]");
+	await browser.click("[data-projects-chip]");
+	const open = async (group: string) => {
+		await browser.wait(`document.querySelectorAll("[data-projects-thread]").length === 5`);
+		await browser.settled("[data-projects-overview]");
+		const row = `[data-projects-group=${group}] li:first-child`;
+		const thread = await browser.evaluate<string>(
+			`document.querySelector(${JSON.stringify(row)}).dataset.projectsThread`,
+		);
+		await browser.click(`${row} a`);
+		await browser.wait(`document.querySelector('[data-projects-thread-pane="${thread}"]') !== null`);
+		await browser.settled("[data-projects-thread-pane]");
+		return thread;
+	};
+	const line = `document.querySelector("[data-projects-thread-name]")`;
+	// The whole name and nothing of it cut: no box around the text smaller than it.
+	const whole = (name: string) =>
+		browser.wait(
+			`(() => { const e = ${line}; return e?.textContent === ${JSON.stringify(name)} && e.scrollWidth <= e.clientWidth && e.parentElement.scrollHeight <= e.parentElement.clientHeight; })()`,
+		);
+	const level = `(() => { const feet = [...document.querySelectorAll("[data-projects-chip]")].map((e) => e.getBoundingClientRect().bottom); return feet.length === 2 && Math.abs(feet[0] - feet[1]) < 1; })()`;
+
+	const first = await open("review");
+	// A name its header has room for isn't said twice.
+	await browser.wait(
+		`document.querySelector("[data-coding-session-header]")?.textContent.includes("Cache the product")`,
+	);
+	assert.equal(await browser.evaluate(`${line} === null`), true);
+	await browser.wait(level);
+	const long = "Cache the product list of the shop's front page for signed-in customers";
+	await rename(first, long);
+	await whole(long);
+	await browser.wait(level);
+	await shot("thread-name-desktop");
+	const renamed = "Cache the product list of the shop's front page for everyone but signed-in customers";
+	await rename(first, renamed);
+	await whole(renamed);
+
+	// A second thread named much the same: its tab is cut alike, its line tells it apart.
+	await browser.click("[data-projects-thread-pane] [data-projects-chip]");
+	const second = await open("waiting");
+	const other = "Cache the product list of the shop's front page in the browser";
+	await rename(second, other);
+	await whole(other);
+	await browser.wait(level);
+	await shot("thread-names-desktop");
+	await rename(second, "Browser cache");
+	await browser.wait(`${line} === null`);
 });
 
 it("shows a thread whose own area holds its own tab, without end", { skip: BROWSER_SKIP }, async () => {

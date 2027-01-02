@@ -3,6 +3,8 @@
 ### Changed
 
 - A thread's report, and a session added as a thread, is a card in the project's chat: how it stands, its answer with its formatting, and a button that opens the thread beside the chat. What the coordinator reads stays the same. Reports already in a chat stay as text, and Pi's message search finds new ones in their thread only.
+- A thread's tab shows the thread's whole name above its session while the pane is too narrow for it.
+- The coordinator gives threads short titles that fit a tab, the words that tell them apart first.
 
 ## [0.3.0]
 

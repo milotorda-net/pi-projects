@@ -139,9 +139,15 @@ a.thread:hover .title {
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* A thread's tab (thread-pane.tsx): its session fills the pane. Its frame sizes itself by a height its parent has, and a
+/* A thread's tab (thread-pane.tsx): its session fills the pane below its name's line. Its frame sizes itself by a height its parent has, and a
  * pane's view has only a least one: placed absolutely, its parent here has one. */
 .threadPane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+.threadBody {
 	position: relative;
 	flex: 1;
 }
@@ -149,6 +155,36 @@ a.thread:hover .title {
 .threadFill {
 	position: absolute;
 	inset: 0;
+}
+
+/* The name's line: no height while the session's header has room for the name. */
+.threadName {
+	position: relative;
+	flex: none;
+	overflow: hidden;
+}
+
+/* The name as the session's header draws it, unseen, to measure. The padding is what the header needs beside it: its
+ * insets, its mark and a button. */
+.threadNameCopy {
+	position: absolute;
+	inline-size: max-content;
+	padding-inline-end: 10rem;
+	font: var(--semantic-typography-heading-app-6);
+	letter-spacing: var(--semantic-typography-heading-app-6-letter-spacing);
+	visibility: hidden;
+	white-space: nowrap;
+}
+
+/* Whole, over as many lines as it takes, in from the edge as the header below it. */
+.threadNameLine {
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .threadLink {

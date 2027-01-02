@@ -22,8 +22,9 @@ It brings the idea of the new version of Claude's Projects to Pi Roam, on Pi's o
   arrives the same way.
 - **Side by side**: in the project's chat press **Project**, then a thread: it opens as a tab beside the chat, with its own
   transcript and message box, and the chat stays. Each thread gets a tab; drag one to an edge of the pane to see two
-  threads at once. `Cmd` or `Ctrl` with the click still opens the thread in a browser tab of its own. On a phone a thread
-  opens in place of the chat.
+  threads at once. Pi cuts a long name on its tab, so a thread without room for its name shows it whole above its
+  session. `Cmd` or `Ctrl` with the click still opens the thread in a browser tab of its own. On a phone a thread opens
+  in place of the chat.
 - **A session you have already**: move it into the project with Pi's own **Move to…** and leave **Add as a thread of the
   project** on. One that is in the project already has **Add as thread** under its composer and on the overview. The
   coordinator reads its newest answer, and from then on each new one. To undo it: **Resolve**, then **Remove**; the

@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Changed
+
+- A thread's report, and a session added as a thread, is a card in the project's chat: how it stands, its answer with its formatting, and a button that opens the thread beside the chat. What the coordinator reads stays the same. Reports already in a chat stay as text, and Pi's message search finds new ones in their thread only.
+
 ## [0.3.0]
 
 ### Added

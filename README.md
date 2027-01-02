@@ -17,6 +17,9 @@ It brings the idea of the new version of Claude's Projects to Pi Roam, on Pi's o
   project. It groups the threads (Ready for review, Waiting on you, Working, Idle, Resolved) and has the project's
   context files, memory and settings: goal, instructions, how many threads work at once, and Pause.
 - **A thread** is an ordinary session of the project: open it to read everything, steer it or answer it.
+- **Reports**: a thread's report stands in the chat as a card: whether it finished or failed, its answer with its
+  formatting, folded when long, and **Open thread**, which opens the thread beside the chat. A session added as a thread
+  arrives the same way.
 - **Side by side**: in the project's chat press **Project**, then a thread: it opens as a tab beside the chat, with its own
   transcript and message box, and the chat stays. Each thread gets a tab; drag one to an edge of the pane to see two
   threads at once. `Cmd` or `Ctrl` with the click still opens the thread in a browser tab of its own. On a phone a thread
@@ -51,6 +54,8 @@ The server decides again at each call: only the agent of the project's chat runs
 - A session is added only by who may write to it: the coordinator reads its answers from then on. A thread moved out of
   the project leaves its list.
 - Context files are paths on the project's machine (50 at most); a thread on another machine can't open them.
+- Pi's message search finds a report in its thread, not its card in the chat; the coordinator's own search of its
+  earlier messages leaves the cards out too. Reports from before the cards stay as they were, as text.
 - Each report wakes the coordinator, so a project uses more of your model budget than one session.
 - Removing the coordinator keeps its chat and threads as ordinary sessions, and deletes the goal, instructions, notes and
   the list of context files (never the files).

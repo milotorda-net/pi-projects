@@ -28,7 +28,7 @@ import { projectsPlugin } from "./plugin.ts";
 import { changeOf, type SeenSession } from "./reconcile.ts";
 import { answersOf, isLive, placeOf, type Runtime, say } from "./sending.ts";
 import { ProjectsStore } from "./store.ts";
-import { addedText, reportText } from "./words.ts";
+import { addedNews, addedText, reportNews, reportText } from "./words.ts";
 
 /** How long until a place that couldn't be watched, or a report that couldn't be delivered, is tried again. */
 const RETRY_MS = 30_000;
@@ -225,8 +225,9 @@ async function deliver(
 	const from = { session, name: title };
 	if (report === "failure") {
 		const text = reportText(thread, { kind: "failed", reason: "" });
+		const news = reportNews(thread, { kind: "failed" });
 		const requestId = `failed:${session}:${now.answeredAt}:${since}`;
-		await say(runtime, { to: chat, from, text, requestId }, context);
+		await say(runtime, { to: chat, from, text, news, requestId }, context);
 		await store.update({ coordinator, session, failureTold: true }, context);
 		return;
 	}
@@ -235,7 +236,9 @@ async function deliver(
 		const newest = answers.findLast(({ at }) => at <= now.answeredAt)?.text ?? "";
 		const state = now.run === "busy" || now.busy > 0 ? "working" : now.run;
 		const requestId = `added:${session}:${startedAt}`;
-		await say(runtime, { to: chat, from, text: addedText(thread, state, newest), requestId }, context);
+		const text = addedText(thread, state, newest);
+		const news = addedNews(thread, state, newest);
+		await say(runtime, { to: chat, from, text, news, requestId }, context);
 		await store.update(
 			{
 				coordinator,
@@ -252,7 +255,8 @@ async function deliver(
 	// Its answer further back than was read (much went on after it): the newest there is.
 	const said = (fresh.length > 0 ? fresh : answers.slice(-1)).map(({ text }) => text).join("\n\n");
 	const text = reportText(thread, { kind: "answered", text: said === "" ? "It finished without words." : said });
-	await say(runtime, { to: chat, from, text, requestId: `report:${session}:${now.answeredAt}` }, context);
+	const news = reportNews(thread, { kind: "answered", text: said });
+	await say(runtime, { to: chat, from, text, news, requestId: `report:${session}:${now.answeredAt}` }, context);
 	await store.update({ coordinator, session, reportedAt: now.answeredAt }, context);
 }
 

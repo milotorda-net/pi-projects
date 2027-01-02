@@ -22,6 +22,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { drawnInput } from "@earendil-works/pi-roam/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -37,7 +38,8 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
-import { type CoordinatorId, CoordinatorKind } from "../contract.ts";
+import { type CoordinatorId, CoordinatorKind, type ThreadNews, ThreadNewsEntry } from "../contract.ts";
+import { addedText, reportText } from "../words.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -50,12 +52,21 @@ let project: WorkspaceId;
 const asOwner = async <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> =>
 	(await t.client(owner, context)).root(fn, context);
 
-/** A project whose sessions use a model answering with `script`, one answer per request, the last one repeated. */
-async function setUp(script: Parameters<typeof testModelProvider>[1]["script"]): Promise<void> {
+/**
+ * A project whose sessions use a model answering with `script`, one answer per request, the last one repeated; `null`:
+ * they have no model, so each run fails.
+ */
+async function setUp(script: Parameters<typeof testModelProvider>[1]["script"] | null): Promise<void> {
 	const by = { kind: "person", person: owner.person } as const;
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const provider = await testModelProvider(t, { workspace: pi, by: owner, script }, context);
-	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	const model =
+		script === null
+			? null
+			: ({
+					provider: await testModelProvider(t, { workspace: pi, by: owner, script }, context),
+					model: ids.model("faux-1"),
+					thinking: "off",
+				} as const);
 	project = await t.host.root(async (ctx) => {
 		const input = { folder: ids.folder(folder), model };
 		return (await makeWorkspace(await ctx.get(Things, {}), Project, { workspace: pi, name: "Shop", input, by }, ctx))
@@ -116,6 +127,22 @@ async function says(session: SessionId, text: string): Promise<string> {
 	});
 }
 
+/** Waits until the chat got `count` messages of threads: each as the model reads it (past the sender's), and as drawn. */
+async function newsIn(chat: SessionId, count: number): Promise<{ text: unknown; by: unknown; news: ThreadNews }[]> {
+	return asOwner(async (ctx) => {
+		const feed = withTicks(await conversation(chat, ctx), "read")!;
+		const all = (view: unknown) =>
+			((view as ConversationView | null)?.entries ?? []).filter(({ kind }) => kind === ThreadNewsEntry.kind);
+		const view = await until(feed.view, (now) => all(now).length >= count, within(`${count} messages`, ctx));
+		return all(view).map((entry) => {
+			const [, said, ...more] = entry.model![0]!.content as { text: string }[];
+			assert.deepEqual(more, []);
+			const { author, data } = drawnInput(entry)!;
+			return { text: said!.text, by: author, news: data as ThreadNews };
+		});
+	});
+}
+
 beforeEach(async () => {
 	folder = await mkdtemp(join(tmpdir(), "pi-projects-"));
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
@@ -159,6 +186,14 @@ it("starts a thread from the chat and brings its answer back", async () => {
 		);
 		// The thread read its task as the coordinator's message.
 		await says(thread!.session, "Fix the login test.");
+		const { session, title } = thread!;
+		assert.deepEqual(await newsIn(chat, 1), [
+			{
+				text: reportText({ session, title }, { kind: "answered", text: "All done." }),
+				by: { kind: "agent", session, name: title },
+				news: { thread: session, title, added: false, state: "answered", answer: "All done.", cut: false },
+			},
+		]);
 	});
 });
 
@@ -311,6 +346,28 @@ it("takes a session moved into the project as a thread, tells the chat once, and
 		const { threads } = await edited(coordinator, ctx);
 		await until(threads, (rows) => rows.length === 0, within("the thread gone", ctx));
 	});
+});
+
+it("draws an added session's news and a failure as what they are, the model's text as before", async () => {
+	await setUp(null);
+	const { coordinator, chat } = await coordinate({});
+	const title = 'Old <b>"draft"</b>';
+	const session = await makeSession(project, title);
+	await asOwner(async (ctx) => (await edited(coordinator, ctx)).addThread({ session }, ctx));
+	// The project hears of a session once its worker ran: reading its transcript starts it.
+	await says(session, "");
+	await newsIn(chat, 1);
+	await write(session, "Polish it.");
+	const by = { kind: "agent", session, name: title };
+	const drawn = { thread: session, title, answer: "", cut: false };
+	assert.deepEqual(await newsIn(chat, 2), [
+		{ text: addedText({ session, title }, "idle", ""), by, news: { ...drawn, added: true, state: "idle" } },
+		{
+			text: reportText({ session, title }, { kind: "failed", reason: "" }),
+			by,
+			news: { ...drawn, added: false, state: "failed" },
+		},
+	]);
 });
 
 it("adds no session the person may not write to", async () => {

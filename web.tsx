@@ -1,13 +1,14 @@
 // The plugin's web facet: the coordinator's overview, make form and Settings part, the chip under a session's composer,
-// a thread's tab beside a conversation, the Move dialog's line, and New coordinated project.
+// a thread's tab beside a conversation, its news as a card in the project's chat, the Move dialog's line, and New
+// coordinated project.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { command, LayersIcon, moveOption, pageHold, Recommended, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
-import { composerPart, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { composerPart, entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { movedIsThread } from "./add-thread.ts";
-import { CoordinatorKind, OverviewView } from "./contract.ts";
+import { CoordinatorKind, OverviewView, ThreadNewsEntry } from "./contract.ts";
 import { CoordinatorMake } from "./coordinator-make.tsx";
 import { messages } from "./messages.ts";
 import { NewProjectCommand, NewProjectHold, NewProjectSection } from "./new-project.tsx";
@@ -16,6 +17,7 @@ import { OverviewRoute } from "./overview-route.ts";
 import { projectsPlugin } from "./plugin.ts";
 import { ProjectPart } from "./project-chip.tsx";
 import { CoordinatorSettings, SETTINGS_READ } from "./project-settings.tsx";
+import { ReportCard } from "./report-card.tsx";
 import { ThreadPane, ThreadPaneView, ThreadRoute, ThreadTabName } from "./thread-pane.tsx";
 
 export default defineFacet((_host, self) => {
@@ -52,6 +54,7 @@ export default defineFacet((_host, self) => {
 			tabName: ThreadTabName,
 		}),
 	]);
+	entryRenderer(self, ThreadNewsEntry, ReportCard);
 	moveOption(self, movedIsThread);
 	command(self, NewProjectCommand);
 	pageHold(self, NewProjectHold);

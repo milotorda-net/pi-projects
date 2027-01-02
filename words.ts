@@ -1,7 +1,9 @@
 // What the server says to the project's agents: a thread's report to the coordinator, and the project's first message.
-// Plain English, never messages: only models read it.
+// Plain English, never messages: only models read it. Beside a report's text goes what the chat's card draws of it
+// (`ThreadNews`): the same facts, its words as the thread wrote them.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { ThreadNews, ThreadRun } from "./contract.ts";
 
 /** How much of one report reaches the coordinator: it reads the rest with the `read` tool. */
 export const REPORT_MAX = 8_000;
@@ -32,6 +34,29 @@ export function addedText(
 ): string {
 	const head = `<thread-added thread="${thread.session}" title="${escaped(thread.title)}" state="${state}">`;
 	return `${head}\n${answer === "" ? "It has not answered anything yet." : cut(answer)}\n</thread-added>`;
+}
+
+/** A report as the chat draws it: what the thread answered (`""`: it finished without words), or that its run failed. */
+export function reportNews(
+	{ session, title }: { readonly session: SessionId; readonly title: string },
+	outcome: { readonly kind: "answered"; readonly text: string } | { readonly kind: "failed" },
+): ThreadNews {
+	const answer = outcome.kind === "answered" ? outcome.text : "";
+	return { thread: session, title, added: false, state: outcome.kind, ...drawn(answer) };
+}
+
+/** That a person added a session as a thread, as the chat draws it (see `addedText`). */
+export function addedNews(
+	{ session, title }: { readonly session: SessionId; readonly title: string },
+	state: ThreadRun,
+	answer: string,
+): ThreadNews {
+	return { thread: session, title, added: true, state, ...drawn(answer) };
+}
+
+/** As much of `answer` as the model reads, unescaped, and whether that is less than all. */
+function drawn(answer: string): Pick<ThreadNews, "answer" | "cut"> {
+	return { answer: answer.slice(0, REPORT_MAX), cut: answer.length > REPORT_MAX };
 }
 
 /** `text` escaped, its end left out past `REPORT_MAX`. */

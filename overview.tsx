@@ -142,7 +142,7 @@ function Threads({ threads, edit }: { readonly threads: readonly Thread[]; reado
  * What a plain press on the link to thread `session` does: beside a conversation the thread opens next to it, which
  * stays; elsewhere, on a phone (one view at a time) and with a modifier (a tab or window of its own) the link is a link.
  */
-function useOpenBeside(session: SessionId): ((event: MouseEvent) => void) | undefined {
+export function useOpenBeside(session: SessionId): ((event: MouseEvent) => void) | undefined {
 	const side = useProjectSide();
 	const narrow = useNarrowViewport();
 	if (side === undefined || narrow) return undefined;

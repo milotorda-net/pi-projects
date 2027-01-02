@@ -97,6 +97,26 @@ export const Thread = obj({
 /** One thread (see `Thread`). */
 export type Thread = Static<typeof Thread>;
 
+/**
+ * What a thread's message in the project's chat draws (`ThreadNewsEntry`): a report of its run (`answered` or `failed`),
+ * or that a person `added` the session as a thread and how it stood then. `answer` is as the thread wrote it (`""`: it
+ * said nothing), `cut` whether its end was left out.
+ */
+export const ThreadNews = obj({
+	thread: SessionId,
+	title: str(),
+	added: bool(),
+	state: oneOf("answered", "working", "idle", "failed", "stopped"),
+	answer: str(),
+	cut: bool(),
+});
+
+/** What a thread's message in the project's chat draws (see `ThreadNews`). */
+export type ThreadNews = Static<typeof ThreadNews>;
+
+/** A thread's message in the project's chat, as its transcript stores it: a changed shape is a new entry kind. */
+export const ThreadNewsEntry = projectsPlugin.entry<ThreadNews>("thread-news");
+
 /** One note of the project's memory. */
 export const Note = obj({ name: str(), text: str(), updatedAt: EpochMs });
 

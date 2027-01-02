@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { type ControlAnswer, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { type ThreadNews, ThreadNewsEntry } from "./contract.ts";
 import { projectsPlugin } from "./plugin.ts";
 
 /** The server's host, read at each use: a registry's value is never kept. */
@@ -19,10 +20,19 @@ export type Runtime = { readonly value: ServerRuntime };
 /** Who says something to a session: another session's agent, or the plugin itself. */
 export type Sender = { readonly session: SessionId; readonly name: string } | "project";
 
-/** Puts `text` in front of session `to`'s agent, after the run under way; the same `requestId` is placed once. */
+/**
+ * Puts `text` in front of session `to`'s agent, after the run under way; the same `requestId` is placed once. With
+ * `news` people see that as a card in place of the text, which the agent reads all the same.
+ */
 export async function say(
 	runtime: Runtime,
-	{ to, from, text, requestId }: { to: SessionId; from: Sender; text: string; requestId: string },
+	{
+		to,
+		from,
+		text,
+		news,
+		requestId,
+	}: { to: SessionId; from: Sender; text: string; news?: ThreadNews; requestId: string },
 	context: Context,
 ): Promise<void> {
 	const author =
@@ -31,7 +41,8 @@ export async function say(
 			: ({ kind: "agent", session: from.session, name: from.name } as const);
 	await runtime.value.host.root(async (root) => {
 		const control = await root.get(SessionControl, { session: to });
-		await control.send({ text, author, requestId, whenBusy: "followUp" }, root);
+		const entry = news === undefined ? {} : { entry: { kind: ThreadNewsEntry.kind, data: news } };
+		await control.send({ text, author, requestId, whenBusy: "followUp", ...entry }, root);
 	}, context);
 }
 

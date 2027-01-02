@@ -158,3 +158,26 @@ a.thread:hover .title {
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-large);
 }
+
+/* A thread's news in the chat (report-card.tsx), inside its message's bubble. */
+.report {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.reportState {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-projects-report="failed"] .reportState {
+	color: var(--semantic-color-text-negative);
+}
+
+.reportText {
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}

@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-projects",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Turns a project into one ongoing conversation: a coordinator takes the work you send, starts a thread for each piece, and reports what is done and what waits on you.",
 	"keywords": [
 		"pi-roam-plugin"

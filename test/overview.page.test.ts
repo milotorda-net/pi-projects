@@ -41,6 +41,7 @@ import {
 	type ThreadRun,
 } from "../contract.ts";
 import { Coordination } from "../coordination.ts";
+import { projectsPlugin } from "../plugin.ts";
 import { say } from "../sending.ts";
 import { ProjectsStore } from "../store.ts";
 import { addedNews, addedText, REPORT_MAX, reportNews, reportText } from "../words.ts";
@@ -321,7 +322,7 @@ it("draws the threads' news as cards in the chat, and opens a thread beside it",
 	const runtime = { value: { host: page.server.host } as unknown as ServerRuntime };
 	const tell = async (title: string, text: (thread: Named) => string, news: (thread: Named) => ThreadNews) => {
 		const thread = { session: await sessionIn(project, title), title };
-		const from = { session: thread.session, name: title };
+		const from = { newsOf: title };
 		await say(
 			runtime,
 			{ to: chat, from, text: text(thread), news: news(thread), requestId: thread.session },
@@ -379,7 +380,7 @@ it("draws the threads' news as cards in the chat, and opens a thread beside it",
 			(await ctx.get(SessionControl, { session: chat })).send(
 				{
 					text: "News of another shape.",
-					author: { kind: "agent", session: thread, name: "From elsewhere" },
+					author: { kind: "plugin", plugin: projectsPlugin.name, name: "From elsewhere" },
 					entry: { kind: ThreadNewsEntry.kind, data: { thread: 7, answer: null } },
 					requestId: "elsewhere",
 				},

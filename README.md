@@ -19,7 +19,7 @@ It brings the idea of the new version of Claude's Projects to Pi Roam, on Pi's o
 - **A thread** is an ordinary session of the project: open it to read everything, steer it or answer it.
 - **Reports**: a thread's report stands in the chat as a card: whether it finished or failed, its answer with its
   formatting, folded when long, and **Open thread**, which opens the thread beside the chat. A session added as a thread
-  arrives the same way.
+  arrives the same way. One that waits while the coordinator works stays there when you press **Stop**, for its next run.
 - **Side by side**: in the project's chat press **Project**, then a thread: it opens as a tab beside the chat, with its own
   transcript and message box, and the chat stays. Each thread gets a tab; drag one to an edge of the pane to see two
   threads at once. Pi cuts a long name on its tab, so a thread without room for its name shows it whole above its

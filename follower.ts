@@ -222,7 +222,7 @@ async function deliver(
 	context: Context,
 ): Promise<void> {
 	const thread = { session, title };
-	const from = { session, name: title };
+	const from = { newsOf: title };
 	if (report === "failure") {
 		const text = reportText(thread, { kind: "failed", reason: "" });
 		const news = reportNews(thread, { kind: "failed" });

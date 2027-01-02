@@ -6,6 +6,10 @@
 - A thread's tab shows the thread's whole name above its session while the pane is too narrow for it.
 - The coordinator gives threads short titles that fit a tab, the words that tell them apart first.
 
+### Fixed
+
+- A thread's report, its failure or an added session that waited behind the coordinator's run was lost when you pressed Stop. It now stays queued, starts nothing by itself, and reaches the coordinator with its next run. The line above such a card shows a plugin's icon in place of an agent's.
+
 ## [0.3.0]
 
 ### Added

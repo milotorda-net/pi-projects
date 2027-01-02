@@ -14,6 +14,7 @@ import {
 	type Reference,
 	type SessionId,
 	sessionOf,
+	sleep,
 	ThingsList,
 	until,
 	uuidv7,
@@ -39,6 +40,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { type CoordinatorId, CoordinatorKind, type ThreadNews, ThreadNewsEntry } from "../contract.ts";
+import { projectsPlugin } from "../plugin.ts";
 import { addedText, reportText } from "../words.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -190,7 +192,7 @@ it("starts a thread from the chat and brings its answer back", async () => {
 		assert.deepEqual(await newsIn(chat, 1), [
 			{
 				text: reportText({ session, title }, { kind: "answered", text: "All done." }),
-				by: { kind: "agent", session, name: title },
+				by: { kind: "plugin", plugin: projectsPlugin.name, name: title },
 				news: { thread: session, title, added: false, state: "answered", answer: "All done.", cut: false },
 			},
 		]);
@@ -217,12 +219,12 @@ it("starts nothing while paused, and says so", async () => {
 	await asOwner(async (ctx) => assert.deepEqual((await edited(coordinator, ctx)).threads.value, []));
 });
 
-/** Makes a session in `place` as the owner. */
-const makeSession = (place: WorkspaceId, name: string): Promise<SessionId> =>
+/** Makes a session in `place` as the owner; `model: null`: without one, so each of its runs fails. */
+const makeSession = (place: WorkspaceId, name: string, input: { model?: null } = {}): Promise<SessionId> =>
 	asOwner(async (ctx) => {
 		const held = await ctx.get(Workspace, { workspace: place });
 		await until(held.state, () => held.makeWorkspace !== undefined, within("Make in the place", ctx));
-		const made = await held.makeWorkspace!({ kind: SessionWorkspace.name, name, input: {} }, ctx);
+		const made = await held.makeWorkspace!({ kind: SessionWorkspace.name, name, input }, ctx);
 		return sessionOf(made.workspace);
 	});
 
@@ -358,7 +360,7 @@ it("draws an added session's news and a failure as what they are, the model's te
 	await says(session, "");
 	await newsIn(chat, 1);
 	await write(session, "Polish it.");
-	const by = { kind: "agent", session, name: title };
+	const by = { kind: "plugin", plugin: projectsPlugin.name, name: title };
 	const drawn = { thread: session, title, answer: "", cut: false };
 	assert.deepEqual(await newsIn(chat, 2), [
 		{ text: addedText({ session, title }, "idle", ""), by, news: { ...drawn, added: true, state: "idle" } },
@@ -368,6 +370,66 @@ it("draws an added session's news and a failure as what they are, the model's te
 			news: { ...drawn, added: false, state: "failed" },
 		},
 	]);
+});
+
+it("keeps the news queued behind a run through a Stop, for the next run", async () => {
+	// The first run that gets there, the chat's, holds until it is stopped; the thread's goes past it.
+	const hold = `mkdir ${JSON.stringify(join(folder, "held"))} 2>/dev/null && sleep 50; true`;
+	const code = `await tools.bash({ command: ${JSON.stringify(hold)} });`;
+	await setUp([callAnswer("codemode", { code }), "All done."]);
+	const { coordinator, chat } = await coordinate({});
+	const add = async (title: string, input: { model?: null }) => {
+		const session = await makeSession(project, title, input);
+		await asOwner(async (ctx) => (await edited(coordinator, ctx)).addThread({ session }, ctx));
+		// The project hears of a session once its worker ran: reading its transcript starts it.
+		await says(session, "");
+		return session;
+	};
+	/** What the chat holds: its news by title and state, how many answers it has, and whether it works. */
+	const shown = (view: unknown) => {
+		const { entries = [], docs = {} } = (view as ConversationView | null) ?? {};
+		const inbox = (docs["pi.inbox"] as { items?: { entry?: { kind: string; data?: unknown } }[] } | undefined)?.items;
+		const news = (all: readonly { kind: string; data?: unknown }[]) =>
+			all
+				.filter(({ kind }) => kind === ThreadNewsEntry.kind)
+				.map((entry) => drawnInput(entry)!.data as ThreadNews)
+				.map(({ title, added, state }) => `${title}: ${added ? "added" : state}`);
+		return {
+			queued: news((inbox ?? []).flatMap(({ entry }) => (entry === undefined ? [] : [entry]))),
+			placed: news(entries),
+			answers: entries.filter(({ model }) => model?.[0]?.role === "assistant").length,
+			works: (docs["pi.live"] as { run?: unknown } | undefined)?.run !== undefined,
+		};
+	};
+	await asOwner(async (ctx) => {
+		const feed = await conversation(chat, ctx);
+		const { view } = withTicks(feed, "read")!;
+		const queued = (count: number) =>
+			until(view, (now) => shown(now).queued.length === count, within(`${count} queued`, ctx));
+		await write(chat, "Look around.");
+		await until(view, (now) => shown(now).works && shown(now).answers === 1, within("the chat at work", ctx));
+		const works = await add("Works", {});
+		await queued(1);
+		await write(works, "Polish it.");
+		await queued(2);
+		const fails = await add("Fails", { model: null });
+		await queued(3);
+		await write(fails, "Polish it.");
+		const waiting = ["Works: added", "Works: answered", "Fails: added", "Fails: failed"];
+		assert.deepEqual(shown(await queued(4)).queued, waiting);
+
+		await withTicks(feed, "stop")!.abort(ctx);
+		const stopped = shown(await until(view, (now) => !shown(now).works, within("the chat stopped", ctx)));
+		assert.deepEqual(stopped.queued, waiting, "kept");
+		// The Stop holds: nothing runs by itself, nor is anything said again.
+		await sleep(1_500, ctx);
+		assert.deepEqual(shown(view.value), stopped);
+
+		await write(chat, "Go on.");
+		const after = (now: unknown) => shown(now).answers > stopped.answers && !shown(now).works;
+		const next = shown(await until(view, after, within("the next run", ctx)));
+		assert.deepEqual(next, { queued: [], placed: waiting, answers: stopped.answers + 1, works: false });
+	});
 });
 
 it("adds no session the person may not write to", async () => {

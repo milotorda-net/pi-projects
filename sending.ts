@@ -17,8 +17,12 @@ import { projectsPlugin } from "./plugin.ts";
 /** The server's host, read at each use: a registry's value is never kept. */
 export type Runtime = { readonly value: ServerRuntime };
 
-/** Who says something to a session: another session's agent, or the plugin itself. */
-export type Sender = { readonly session: SessionId; readonly name: string } | "project";
+/**
+ * Who says something to a session: another session's agent, the plugin itself, or the plugin bringing the news of a
+ * thread, signed with its title. A Stop drops an agent's message that waits behind the run, as its sender can send it
+ * again; nobody sends a thread's news again, and a plugin's input is kept for the next run.
+ */
+export type Sender = { readonly session: SessionId; readonly name: string } | { readonly newsOf: string } | "project";
 
 /**
  * Puts `text` in front of session `to`'s agent, after the run under way; the same `requestId` is placed once. With
@@ -36,8 +40,12 @@ export async function say(
 	context: Context,
 ): Promise<void> {
 	const author =
-		from === "project"
-			? ({ kind: "plugin", plugin: projectsPlugin.name, name: "Project" } as const)
+		from === "project" || "newsOf" in from
+			? ({
+					kind: "plugin",
+					plugin: projectsPlugin.name,
+					name: from === "project" ? "Project" : from.newsOf,
+				} as const)
 			: ({ kind: "agent", session: from.session, name: from.name } as const);
 	await runtime.value.host.root(async (root) => {
 		const control = await root.get(SessionControl, { session: to });

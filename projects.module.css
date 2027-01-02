@@ -138,3 +138,23 @@ a.thread:hover .title {
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 }
+
+/* A thread's tab (thread-pane.tsx): its session fills the pane. Its frame sizes itself by a height its parent has, and a
+ * pane's view has only a least one: placed absolutely, its parent here has one. */
+.threadPane {
+	position: relative;
+	flex: 1;
+}
+
+.threadFill {
+	position: absolute;
+	inset: 0;
+}
+
+.threadLink {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-large);
+}

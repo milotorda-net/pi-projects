@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Added
+
+- Threads beside the chat: a thread pressed on the overview opens as a tab next to the conversation, its whole session with its message box, a tab per thread.
+
 ## [0.2.0]
 
 ### Added

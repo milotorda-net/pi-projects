@@ -4,11 +4,12 @@
 import { Button } from "@earendil-works/elanor-react";
 import { idOf, type SessionId } from "@earendil-works/pi-roam/v1";
 import { LayersIcon, useLinks, useMessages, useThing, useThings } from "@earendil-works/pi-roam/v1/web";
-import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { CoordinatorKind } from "./contract.ts";
 import { waitingOnPerson } from "./groups.ts";
 import { messages } from "./messages.ts";
 import { AddThread } from "./overview.tsx";
+import { useProjectSide } from "./thread-pane.tsx";
 
 /** The chip in a session's own composer. */
 export function ProjectPart({ where }: ComposerButtonProps) {
@@ -25,7 +26,7 @@ function ProjectChip({ session }: { readonly session: SessionId }) {
 	const nearest = listed.kind === "ready" ? listed.rows.findLast((row) => !row.hidden) : undefined;
 	const thing = nearest === undefined ? undefined : idOf(CoordinatorKind, nearest);
 	const hold = useThing(CoordinatorKind, session, thing, READ);
-	const side = useSessionSide();
+	const side = useProjectSide();
 	const links = useLinks();
 	if (thing === undefined || hold.kind !== "ready") return null;
 	const { brief, threads } = hold.held.data;

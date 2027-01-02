@@ -157,6 +157,82 @@ it("shows the project at a glance, saves its goal and leads to the chat", { skip
 	await shot("chat-beside-desktop");
 });
 
+it("opens threads beside the project's chat, which stays", { skip: BROWSER_SKIP }, async () => {
+	const { project, chat } = await seed();
+	const { browser } = page;
+	// A session's workspace is the session.
+	const own = chat as unknown as WorkspaceId;
+	await page.open(targetPath([pi, project, own], { kind: "workspace", workspace: own }));
+	await browser.wait(`document.querySelector("[data-projects-chip]") !== null`);
+	await browser.settled("[data-projects-chip]");
+	await browser.click("[data-projects-chip]");
+	await browser.wait(`document.querySelectorAll("[data-projects-thread]").length === 5`);
+	await browser.settled("[data-projects-overview]");
+	await browser.click("[data-projects-group=waiting] li:first-child a");
+	await browser.wait(`document.querySelector("[data-projects-thread-pane]") !== null`);
+	const first = `document.querySelector("[data-projects-thread-pane]").dataset.projectsThreadPane`;
+	// Two conversations on the page, each with a composer of its own, and the address still the chat's.
+	const composers = `document.querySelectorAll("[data-coding-session] [contenteditable=true], [data-coding-session] textarea").length`;
+	await browser.wait(`${composers} >= 2`);
+	await browser.wait(`document.querySelector('[data-coding-session="${chat}"]') !== null`);
+	await browser.wait(
+		`document.querySelector('[data-projects-thread-pane] [data-coding-session="' + ${first} + '"]') !== null`,
+	);
+	await browser.wait(`location.pathname.includes(${JSON.stringify(chat)})`);
+	await browser.wait(
+		`[...document.querySelectorAll("[role=tab]")].some((e) => /Upgrade the database|Trace the slow/.test(e.textContent))`,
+	);
+	await browser.settled("[data-projects-thread-pane]");
+	// The thread fills its pane: its composer stands at the foot, level with the chat's.
+	await browser.wait(
+		`(() => { const feet = [...document.querySelectorAll("[data-projects-chip]")].map((e) => e.getBoundingClientRect().bottom); return feet.length === 2 && Math.abs(feet[0] - feet[1]) < 24; })()`,
+	);
+	await shot("thread-beside-desktop");
+	// The Project button of the thread's own composer leads to the overview around it, not to one inside the thread.
+	await browser.click("[data-projects-thread-pane] [data-projects-chip]");
+	await browser.wait(`document.querySelectorAll("[data-projects-overview]").length === 1`);
+	await browser.wait(`document.querySelector("[data-projects-thread-pane] [data-projects-overview]") === null`);
+	// The address of a thread's tab brings both back.
+	await browser.settled("[data-projects-overview]");
+	await browser.click("[data-projects-group=review] li:first-child a");
+	await browser.wait(`document.querySelector("[data-projects-thread-pane]") !== null`);
+	await page.open(targetPath([pi, project, own], { kind: "workspace", workspace: own }));
+	await browser.wait(`document.querySelector("[data-projects-thread-pane]") !== null`);
+});
+
+it("shows a thread whose own area holds its own tab, without end", { skip: BROWSER_SKIP }, async () => {
+	const { project, chat } = await seed();
+	const { browser } = page;
+	const openOverview = async (session: string) => {
+		const own = session as unknown as WorkspaceId;
+		await page.open(targetPath([pi, project, own], { kind: "workspace", workspace: own }));
+		await browser.wait(`document.querySelector("[data-projects-chip]") !== null`);
+		await browser.settled("[data-projects-chip]");
+		await browser.click("[data-projects-chip]");
+		await browser.wait(`document.querySelectorAll("[data-projects-thread]").length === 5`);
+		await browser.settled("[data-projects-overview]");
+	};
+	const row = "[data-projects-group=review] li:first-child a";
+	await openOverview(chat);
+	const thread = (await browser.evaluate(
+		`document.querySelector("[data-projects-group=review] [data-projects-thread]").dataset.projectsThread`,
+	)) as string;
+	// In the thread itself its own tab is a link.
+	await openOverview(thread);
+	await browser.click(row);
+	await browser.wait(`document.querySelector("[data-projects-thread-link]") !== null`);
+	// Beside the chat the thread shows with that tab in its area.
+	const own = chat as unknown as WorkspaceId;
+	await page.open(targetPath([pi, project, own], { kind: "workspace", workspace: own }));
+	await browser.wait(`document.querySelector("[data-projects-overview]") !== null`);
+	await browser.settled("[data-projects-overview]");
+	await browser.click(row);
+	await browser.wait(`document.querySelector("[data-projects-thread-pane] [data-projects-thread-link]") !== null`);
+	await browser.settled("[data-projects-thread-pane]");
+	await browser.wait(`document.querySelectorAll("[data-projects-thread-pane]").length === 1`);
+	await shot("thread-in-itself");
+});
+
 it(
 	"adds a session of the project as a thread, and links a file with what it is for",
 	{ skip: BROWSER_SKIP },

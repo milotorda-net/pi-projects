@@ -12,9 +12,10 @@ import {
 	useAction,
 	useLinks,
 	useMessages,
+	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { memo, useMemo } from "react";
+import { type MouseEvent, memo, useMemo } from "react";
 import { ContextFiles } from "./context-tab.tsx";
 import type { CoordinatorKind, Note, Thread } from "./contract.ts";
 import { GROUPS, type Group, groupOf } from "./groups.ts";
@@ -22,6 +23,7 @@ import { messages } from "./messages.ts";
 import { type OverviewTab, tabOf } from "./overview-route.ts";
 import { ProjectSettings } from "./project-settings.tsx";
 import styles from "./projects.module.css";
+import { ThreadPane, useProjectSide } from "./thread-pane.tsx";
 
 /** What the view reads. */
 export const OVERVIEW_READ = ["brief", "threads", "notes", "context"] as const;
@@ -136,6 +138,21 @@ function Threads({ threads, edit }: { readonly threads: readonly Thread[]; reado
 	));
 }
 
+/**
+ * What a plain press on the link to thread `session` does: beside a conversation the thread opens next to it, which
+ * stays; elsewhere, on a phone (one view at a time) and with a modifier (a tab or window of its own) the link is a link.
+ */
+function useOpenBeside(session: SessionId): ((event: MouseEvent) => void) | undefined {
+	const side = useProjectSide();
+	const narrow = useNarrowViewport();
+	if (side === undefined || narrow) return undefined;
+	return (event) => {
+		if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		event.preventDefault();
+		side.open(ThreadPane, session);
+	};
+}
+
 /** One thread: a link to its session, what it says it needs, and what the person can do with it. */
 const ThreadRow = memo(function ThreadRow({
 	thread,
@@ -148,11 +165,12 @@ const ThreadRow = memo(function ThreadRow({
 	const links = useLinks();
 	const action = useAction(edit);
 	const { session, title, run, note, link, resolved } = thread;
+	const openBeside = useOpenBeside(session);
 	const state = run === "failed" ? t("failed") : run === "stopped" ? t("stopped") : "";
 	const line = [state, note].filter((text) => text !== "").join(" · ");
 	return (
 		<li className={styles.row} data-projects-thread={session}>
-			<a className={styles.thread} href={links.href({ kind: "workspace", workspace: session })}>
+			<a className={styles.thread} href={links.href({ kind: "workspace", workspace: session })} onClick={openBeside}>
 				<span className={styles.title}>{title}</span>
 				{line === "" ? null : <span className={styles.note}>{line}</span>}
 			</a>
